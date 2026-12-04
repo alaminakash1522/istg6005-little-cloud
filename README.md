@@ -1,58 +1,62 @@
-# istg6005-little-cloud
+# Study Planner — n8n + Claude
 
-A one-page personal portfolio website built with plain HTML, CSS and JavaScript — no frameworks, no build step. It currently uses sample data for a fictional developer ("Maya Tran"), ready to be swapped for real content.
+## Problem
+Students juggling several deadlines need a realistic day-by-day plan. This workflow turns a plain-English description of coursework into a validated study schedule (CSV). Requests that are incomplete or contradictory go to a clearly labeled NEEDS REVIEW result instead of producing a schedule based on guesses.
 
-## Features
+## How it works
+Manual Trigger → Edit Fields (`request` text) → Basic LLM Chain + Anthropic Chat Model + Structured Output Parser (extracts tasks, dates and hours as JSON) → Validate (Code: required fields, allowed types, valid dates, ambiguities) → If
+- **true** → Build Schedule (Code: earliest deadline first, capped at hours per day) → Convert to CSV → `evidence/study-plan.csv`
+- **false** → NEEDS REVIEW (status + reasons) → Convert to JSON → `evidence/needs-review.json`
 
-- **Hero** with headline, call-to-action buttons and animated stat counters
-- **About** section with avatar placeholder and short bio
-- **Skills** grouped into cards (Frontend, Backend, DevOps & Cloud, Design)
-- **Projects** grid with category filters (Web App, Dashboard, Mobile)
-- **Experience** timeline
-- **Testimonials** from clients
-- **Contact** section with a demo form (shows a confirmation, does not send)
-- Dark / light theme toggle (remembers your choice)
-- Responsive layout with a mobile menu
-- Scroll-reveal animations (disabled for users who prefer reduced motion)
+## Tool roles and versions
+| Tool | Role | Version |
+|------|------|---------|
+| n8n | Workflow engine and editor | 2.35.7 |
+| Anthropic API | Interprets the request and extracts structured data | Model: `<exact model ID, e.g. claude-sonnet-4-6>` |
+| Claude Code | Helped build and troubleshoot the workflow | 2.1.336 |
+| Node.js | n8n runtime | v22.23.5 |
+| Python | Kept from last week's container | `<python3 --version>` |
+| Dev container | Ubuntu base image with Node and Python features | `mcr.microsoft.com/devcontainers/base:ubuntu` |
 
-## Project structure
+## Setup and startup
+1. Open the repo in VS Code and choose **Dev Containers: Reopen in Container**.
+2. Install n8n from the lockfile:
+   ```bash
+   cd /data/automation && npm ci
+   ```
+3. Start n8n:
+   ```bash
+   N8N_USER_FOLDER=/data/.runtime/n8n N8N_LISTEN_ADDRESS=127.0.0.1 N8N_RESTRICT_FILE_ACCESS_TO=/data/evidence npx n8n start
+   ```
+4. In the **Ports** panel, open port 5678 and create a local owner account.
 
-```
-.
-├── .devcontainer/       # Dev container config (Ubuntu + Python)
-├── project/
-│   └── index.html       # The entire site: markup, styles and scripts
-└── README.md
-```
+## Import the workflow
+1. In n8n, create a new workflow, then choose **⋯ → Import... → From File** and select `workflows/my-workflow.json`.
+2. **Recreate the credential:** create an **Anthropic** credential with your own API key and select it in the **Anthropic Chat Model** node. No API key is included in this repo.
+3. Click **Execute workflow**.
 
-## Running locally
+## Evidence
+`evidence/` contains:
+- `test-results.md`: three test cases (normal, incomplete, challenging), the revision, and rerun results
+- `study-plan.csv`: one finished schedule
+- `needs-review.json`: an example of the review path
+- Screenshots of the workflow and a successful execution
 
-From the repository root:
+## Limitations
+- The schedule front-loads work, so days just before an exam can be left empty instead of used for review.
+- It assumes the same study hours every day (no weekday/weekend difference).
+- It depends on the model's interpretation of dates; relative dates such as "next Friday" can be misread.
+- The n8n npm package is deprecated since v3 in favor of Docker; this project uses the 2.x npm route the assignment requires.
+- Local data (`.runtime/`), `node_modules/` and API keys are not committed.
 
-```bash
-cd project
-python3 -m http.server 8000
-```
+## What AI helped build vs. what I checked
+**AI helped with:**
+- Designing the workflow structure
+- Writing the Validate and Build Schedule code and the JSON schema for the output parser
+- Troubleshooting setup problems (disk-full and read-only filesystem errors, port forwarding, node wiring)
 
-Then open <http://localhost:8000>. In the dev container, VS Code forwards port 8000 automatically (check the **Ports** tab if it doesn't open).
-
-You can also open `project/index.html` directly in a browser.
-
-## Customizing
-
-Most content lives in the data arrays at the top of the `<script>` block in `project/index.html`:
-
-| Array          | Controls                          |
-| -------------- | --------------------------------- |
-| `skills`       | Skill cards and their tags        |
-| `projects`     | Project cards and filter options  |
-| `jobs`         | Experience timeline entries       |
-| `testimonials` | Testimonial quotes                |
-
-The name, hero text, about section and contact details are written directly in the HTML. Colors are defined as CSS variables in `:root` (light) and `[data-theme="dark"]` (dark).
-
-## Tech
-
-- HTML5, CSS3 (custom properties, grid, flexbox)
-- Vanilla JavaScript (no dependencies)
-- Google Fonts: Inter, JetBrains Mono
+**I checked:**
+- The schedule arithmetic: each task's hours add up correctly and finish before its due date
+- That each test case took the expected branch and produced the expected output
+- That the exported workflow JSON contains no API key
+- `<anything else you personally verified>`

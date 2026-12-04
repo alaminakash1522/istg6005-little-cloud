@@ -1,0 +1,1 @@
+Today is 2026-12-04. I can study 3 hours a day, but only 1 hour on weekdays. Operating Systems final is next Friday, or maybe the 15th, about 10 hours. Lifespan paper due 2026-12-09, 6 hours.

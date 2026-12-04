@@ -1,0 +1,386 @@
+{
+  "name": "Study Planner",
+  "nodes": [
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -288,
+        -32
+      ],
+      "id": "1b61737e-dcea-468e-88e2-bfb319ac7e3f",
+      "name": "When clicking ‘Execute workflow’"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "6c4fe765-bc04-45e8-b97e-c3d62feb91b8",
+              "name": "request",
+              "value": "Today is 2026-12-04. I can study 3 hours a day. Operating Systems final exam on 2026-12-12, needs about 10 hours. Lifespan Development paper due 2026-12-09, about 6 hours. 412 Food Rescue reflection due 2026-12-08, about 2 hours.",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        -64,
+        -32
+      ],
+      "id": "1fe8d1ee-6750-4c88-8084-297b3c3ec6d4",
+      "name": "Edit Fields"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ 'Extract a study plan request into the JSON format. Use ISO dates (YYYY-MM-DD). type must be one of: exam, assignment, project, quiz, reading. Do NOT guess missing values; leave them null and list what is missing in missing_info. List anything unclear or contradictory in ambiguities. Request: ' + $json.request }}",
+        "hasOutputParser": true,
+        "batching": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.9,
+      "position": [
+        160,
+        -32
+      ],
+      "id": "3340b746-58ce-4e2e-970d-e89aa727f81c",
+      "name": "Basic LLM Chain"
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "list",
+          "value": "claude-sonnet-4-6",
+          "cachedResultName": "Claude Sonnet 4.6"
+        },
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatAnthropic",
+      "typeVersion": 1.5,
+      "position": [
+        48,
+        176
+      ],
+      "id": "912e9665-8c62-45cf-a1fb-b04bc559f5fa",
+      "name": "Anthropic Chat Model",
+      "credentials": {
+        "anthropicApi": {
+          "id": "GVJS446Vw1SWuvkA",
+          "name": "Anthropic account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "schemaType": "manual",
+        "inputSchema": "{\n  \"type\": \"object\",\n  \"properties\": {\n    \"start_date\": { \"type\": [\"string\", \"null\"] },\n    \"hours_per_day\": { \"type\": [\"number\", \"null\"] },\n    \"tasks\": {\n      \"type\": \"array\",\n      \"items\": {\n        \"type\": \"object\",\n        \"properties\": {\n          \"course\": { \"type\": [\"string\", \"null\"] },\n          \"title\": { \"type\": [\"string\", \"null\"] },\n          \"type\": { \"type\": [\"string\", \"null\"] },\n          \"due_date\": { \"type\": [\"string\", \"null\"] },\n          \"estimated_hours\": { \"type\": [\"number\", \"null\"] }\n        }\n      }\n    },\n    \"missing_info\": { \"type\": \"array\", \"items\": { \"type\": \"string\" } },\n    \"ambiguities\": { \"type\": \"array\", \"items\": { \"type\": \"string\" } }\n  },\n  \"required\": [\"start_date\", \"hours_per_day\", \"tasks\", \"missing_info\", \"ambiguities\"]\n}"
+      },
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.3,
+      "position": [
+        304,
+        176
+      ],
+      "id": "656eb55c-5a37-4ac2-9f9c-e59405b0986e",
+      "name": "Structured Output Parser"
+    },
+    {
+      "parameters": {
+        "jsCode": "const p = $input.first().json.output || {};\nconst errors = [];\nconst types = ['exam','assignment','project','quiz','reading'];\nconst isDate = s => /^\\d{4}-\\d{2}-\\d{2}$/.test(s || '') && !isNaN(Date.parse(s));\n\nif (!isDate(p.start_date)) errors.push('start_date missing/invalid');\nif (!(p.hours_per_day > 0 && p.hours_per_day <= 12)) errors.push('hours_per_day must be 1–12');\nif (!Array.isArray(p.tasks) || p.tasks.length === 0) errors.push('no tasks found');\n\n(p.tasks || []).forEach((t, i) => {\n  const n = `task ${i + 1} (${t.title || 'untitled'})`;\n  if (!t.title) errors.push(`${n}: missing title`);\n  if (!types.includes(t.type)) errors.push(`${n}: type \"${t.type}\" not allowed`);\n  if (!isDate(t.due_date)) errors.push(`${n}: missing/invalid due_date`);\n  else if (isDate(p.start_date) && t.due_date <= p.start_date) errors.push(`${n}: due date not after start date`);\n  if (!(t.estimated_hours > 0)) errors.push(`${n}: missing estimated_hours`);\n});\n(p.missing_info || []).forEach(m => errors.push('model flagged missing: ' + m));\n\nreturn [{ json: { ...p, valid: errors.length === 0, errors } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        528,
+        -32
+      ],
+      "id": "8fbb72ca-75c8-40cc-b2d6-38b794219c54",
+      "name": "Validate"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "20bd9456-3860-4916-aca5-83ab2d0b3431",
+              "leftValue": "={{ $json.valid }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        752,
+        -32
+      ],
+      "id": "c3400c5d-5c39-4844-a634-bbd039f58dc1",
+      "name": "If"
+    },
+    {
+      "parameters": {
+        "jsCode": "const p = $input.first().json;\nconst addDays = (s, n) => { const d = new Date(s + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };\nconst tasks = [...p.tasks].sort((a, b) => a.due_date.localeCompare(b.due_date))\n  .map(t => ({ ...t, left: t.estimated_hours }));\nconst rows = [];\nconst lastDue = tasks[tasks.length - 1].due_date;\n\nfor (let day = p.start_date; day < lastDue; day = addDays(day, 1)) {\n  let cap = p.hours_per_day;\n  for (const t of tasks) {\n    if (cap <= 0) break;\n    if (t.left <= 0 || day >= t.due_date) continue;\n    const h = Math.min(cap, t.left);\n    rows.push({ date: day, course: t.course, task: t.title, type: t.type, hours: h, due: t.due_date, status: 'planned' });\n    t.left -= h; cap -= h;\n  }\n}\ntasks.filter(t => t.left > 0).forEach(t =>\n  rows.push({ date: 'WARNING', course: t.course, task: t.title, type: t.type, hours: t.left, due: t.due_date, status: 'does not fit — needs review' }));\n\nreturn rows.map(r => ({ json: r }));"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        976,
+        -128
+      ],
+      "id": "2135011d-ed97-41bb-93b5-94ca419baaba",
+      "name": "Build Schedule"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "n8n-nodes-base.convertToFile",
+      "typeVersion": 1.1,
+      "position": [
+        1200,
+        -128
+      ],
+      "id": "31af0f4d-fbc6-44e7-a5be-b93c6aa1c751",
+      "name": "Convert to File"
+    },
+    {
+      "parameters": {
+        "operation": "write",
+        "fileName": "/data/evidence/study-plan.csv",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1.1,
+      "position": [
+        1424,
+        -128
+      ],
+      "id": "e430d426-d017-487c-a44b-846d921e8854",
+      "name": "Read/Write Files from Disk"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "6e7c0fb5-1c5a-4bd7-9234-87e4367d128c",
+              "name": "status",
+              "value": "NEEDS REVIEW",
+              "type": "string"
+            },
+            {
+              "id": "6e3cd77e-8176-4214-bd29-441ad8644eef",
+              "name": "reasons",
+              "value": "={{ $json.errors.join('; ') }}",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        976,
+        64
+      ],
+      "id": "81e2ee05-6fc5-49d8-9db5-631dfcfe3b1c",
+      "name": "NEEDS REVIEW"
+    },
+    {
+      "parameters": {
+        "operation": "toJson",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.convertToFile",
+      "typeVersion": 1.1,
+      "position": [
+        1200,
+        64
+      ],
+      "id": "a3cb0950-d0b0-4fec-8b65-787b6b6097c3",
+      "name": "Convert to File1"
+    },
+    {
+      "parameters": {
+        "operation": "write",
+        "fileName": "/data/evidence/needs-review.json",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1.1,
+      "position": [
+        1424,
+        64
+      ],
+      "id": "6a92222a-277d-4200-bcde-c3510e195487",
+      "name": "Read/Write Files from Disk1"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "When clicking ‘Execute workflow’": {
+      "main": [
+        [
+          {
+            "node": "Edit Fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Edit Fields": {
+      "main": [
+        [
+          {
+            "node": "Basic LLM Chain",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Anthropic Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Basic LLM Chain",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Structured Output Parser": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "Basic LLM Chain",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Basic LLM Chain": {
+      "main": [
+        [
+          {
+            "node": "Validate",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate": {
+      "main": [
+        [
+          {
+            "node": "If",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If": {
+      "main": [
+        [
+          {
+            "node": "Build Schedule",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "NEEDS REVIEW",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Schedule": {
+      "main": [
+        [
+          {
+            "node": "Convert to File",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Convert to File": {
+      "main": [
+        [
+          {
+            "node": "Read/Write Files from Disk",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "NEEDS REVIEW": {
+      "main": [
+        [
+          {
+            "node": "Convert to File1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Convert to File1": {
+      "main": [
+        [
+          {
+            "node": "Read/Write Files from Disk1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "c96f906b-38b5-4342-a06b-07d0e63f1c50",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "a94f14ee80207d10f0a28a5d58c256b82d9da86408381cfb9b56ef518423f55b"
+  },
+  "nodeGroups": [],
+  "id": "DDQ1iws8aHtwmJtS",
+  "tags": []
+}
